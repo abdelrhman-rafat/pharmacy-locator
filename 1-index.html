@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f7b5a">
+<title>صيدليات مصر — لوكيشن الصيدلية بالاسم والمنطقة</title>
+<meta name="description" content="اكتب اسم الصيدلية والمنطقة في مصر، والتطبيق يجيبلك لوكيشنها على الخريطة من بيانات OpenStreetMap.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --bg:#f6f7f5; --card:#fff; --ink:#14211c; --muted:#5c6b64; --line:#e2e7e3;
+  --brand:#0f7b5a; --brand-d:#0b5f45; --warn-bg:#fff6e5; --warn-line:#f0d29a;
+  --err-bg:#fdecec; --err-line:#f3b7b7; --info-bg:#eef5ff; --info-line:#bcd4f5;
+  --radius:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Tahoma,"Noto Kufi Arabic","Cairo",Arial,sans-serif;
+  font-size:16px; line-height:1.6;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+header{
+  background:linear-gradient(160deg,#0f7b5a,#0b5f45); color:#fff;
+  padding:calc(16px + env(safe-area-inset-top)) 16px 18px;
+}
+header h1{margin:0;font-size:21px;font-weight:700;letter-spacing:0}
+header p{margin:6px 0 0;font-size:14px;opacity:.92}
+main{padding:12px 12px 28px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.note{
+  display:flex;gap:8px;align-items:flex-start;
+  background:var(--warn-bg);border:1px solid var(--warn-line);color:#6b4d10;
+  border-radius:12px;padding:10px 12px;font-size:13.5px;margin:12px 0 0
+}
+.note b{font-weight:700}
+form{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+label{display:block;font-size:13.5px;font-weight:600;color:var(--muted)}
+input,select{
+  width:100%;margin-top:6px;padding:13px 12px;font-size:16px;font-family:inherit;
+  border:1px solid var(--line);border-radius:11px;background:#fbfcfb;color:var(--ink)
+}
+input:focus,select:focus{outline:2px solid #9fd8c4;border-color:var(--brand)}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+button{
+  font-family:inherit;font-size:16px;font-weight:700;border-radius:12px;border:0;
+  padding:14px 16px;background:var(--brand);color:#fff;cursor:pointer
+}
+button:active{background:var(--brand-d)}
+button[disabled]{opacity:.6;cursor:default}
+.btn-ghost{
+  background:#eef3f0;color:var(--brand-d);border:1px solid var(--line);
+  font-weight:600;font-size:14px;padding:11px 14px
+}
+.status{margin-top:12px;font-size:14px;border-radius:12px;padding:11px 12px;display:none}
+.status.on{display:block}
+.status.work{background:var(--info-bg);border:1px solid var(--info-line);color:#173e6b}
+.status.err{background:var(--err-bg);border:1px solid var(--err-line);color:#7a1f1f}
+.status.warn{background:var(--warn-bg);border:1px solid var(--warn-line);color:#6b4d10}
+.status.ok{background:#eaf6f0;border:1px solid #bfe0d1;color:#0b5f45}
+.status small{display:block;margin-top:4px;opacity:.85;font-size:12.5px}
+#map{height:200px;margin-top:12px;border-radius:var(--radius);border:1px solid var(--line);display:none;z-index:0}
+#map.on{display:block}
+.results{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.res{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:13px}
+.res h3{margin:0 0 4px;font-size:16.5px;font-weight:700}
+.res .addr{font-size:13.5px;color:var(--muted);margin:0}
+.res .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{font-size:12px;background:#f0f4f2;color:#3c4b44;border-radius:8px;padding:3px 8px}
+.tag.dist{background:#eaf6f0;color:var(--brand-d);font-weight:700}
+.actions{display:flex;gap:8px;margin-top:11px}
+.actions a{
+  flex:1;text-align:center;text-decoration:none;font-size:14px;font-weight:700;
+  padding:11px 8px;border-radius:11px;border:1px solid var(--line);color:var(--brand-d);background:#f4f8f6
+}
+.actions a.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+details{margin-top:12px;font-size:13.5px;color:var(--muted)}
+details summary{cursor:pointer;font-weight:600;color:#3c4b44}
+details p{margin:8px 0 0}
+footer{
+  max-width:640px;margin:0 auto;padding:0 16px 30px;font-size:12px;color:var(--muted);
+  text-align:center;line-height:1.7
+}
+footer a{color:var(--brand-d)}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid #9ab;border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-inline-end:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>صيدليات مصر</h1>
+  <p>اكتب اسم الصيدلية والمنطقة، ونطلّعلك لوكيشنها على الخريطة.</p>
+</header>
+
+<main>
+  <div class="note">
+    <span>ℹ️</span>
+    <div><b>التغطية من OpenStreetMap، مش كل صيدليات مصر.</b> الصيدلية اللي مش متسجلة هناك مش هتتلاقى، وممكن العنوان يكون ناقص أو قديم.</div>
+  </div>
+
+  <form id="f" autocomplete="off">
+    <div>
+      <label for="q">اسم الصيدلية</label>
+      <input id="q" name="q" type="search" placeholder="مثال: العزبي، ١٩٠١١، سيف" required>
+    </div>
+    <div>
+      <label for="a">المنطقة أو العنوان</label>
+      <input id="a" name="a" type="search" placeholder="مثال: مدينة نصر، القاهرة" required>
+    </div>
+    <div class="row">
+      <div>
+        <label for="r">نطاق البحث</label>
+        <select id="r">
+          <option value="2">٢ كم</option>
+          <option value="5" selected>٥ كم</option>
+          <option value="15">١٥ كم</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:flex-end">
+        <button id="go" type="submit">دوّر</button>
+      </div>
+    </div>
+    <button id="geo" class="btn-ghost" type="button">📍 استخدم موقعي الحالي كمرجع للمسافة</button>
+  </form>
+
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+  <div id="map"></div>
+  <div id="results" class="results"></div>
+
+  <details>
+    <summary>ليه ممكن صيدليتي متتلقاش؟</summary>
+    <p>البيانات كلها من OpenStreetMap (خريطة مفتوحة بيحررها متطوعين)، مش من سجل رسمي للصيدليات. تغطية مصر فيها فراغات كبيرة، وأسماء الفروع غالبًا مش مسجلة بالتفصيل. لو الاسم طويل جرّب تقصّره، أو وسّع النطاق، أو دوّر باسم الشارع في خانة المنطقة.</p>
+  </details>
+</main>
+
+<footer>
+  البيانات © مساهمو <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>، متاحة تحت ODbL.
+  البحث بالاسم من Nominatim، والصيدليات من Overpass API.
+  <br>التطبيق بيستخدم خدمات مجانية عامة، فممكن تبطأ أو ترفض الطلب لو الضغط عالي.
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ===================== أدوات نص عربي ===================== */
+function norm(s){
+  return (s||"")
+    .toString()
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g,"")   // تشكيل وتطويل
+    .replace(/[أإآٱ]/g,"ا")
+    .replace(/ى/g,"ي")
+    .replace(/ة/g,"ه")
+    .replace(/ؤ/g,"و")
+    .replace(/ئ/g,"ي")
+    .replace(/[^\p{L}\p{N}\s]/gu," ")
+    .replace(/\s+/g," ")
+    .trim();
+}
+var STOP = ["صيدليه","صيدليات","فارماسي","فارماسى","pharmacy","pharmacies","el","al","the","فرع","branch"];
+function tokens(s){
+  return norm(s).split(" ").filter(function(t){
+    return t.length>0 && STOP.indexOf(t)===-1;
+  });
+}
+function score(name,qTokens){
+  var nT = tokens(name);
+  if(!nT.length || !qTokens.length) return 0;
+  var nStr = nT.join(" "), hit=0;
+  for(var i=0;i<qTokens.length;i++){
+    var t=qTokens[i];
+    if(t.length<2){ if(nStr.indexOf(t)!==-1) hit+=0.5; continue; }
+    if(nT.indexOf(t)!==-1) hit+=1;                 // كلمة كاملة
+    else if(nStr.indexOf(t)!==-1) hit+=0.7;        // جزء من الاسم
+    else {
+      for(var j=0;j<nT.length;j++){
+        if(nT[j].length>2 && (nT[j].indexOf(t)!==-1 || t.indexOf(nT[j])!==-1)){ hit+=0.5; break; }
+      }
+    }
+  }
+  return hit/qTokens.length;
+}
+function haversine(a,b){
+  var R=6371, dLat=(b.lat-a.lat)*Math.PI/180, dLon=(b.lon-a.lon)*Math.PI/180;
+  var la1=a.lat*Math.PI/180, la2=b.lat*Math.PI/180;
+  var h=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)*Math.sin(dLon/2);
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function fmtKm(km){
+  if(km<1) return Math.round(km*1000)+" م";
+  return (km<10?km.toFixed(1):Math.round(km))+" كم";
+}
+
+/* ===================== الشبكة ===================== */
+function fetchJSON(url,opts,ms){
+  var ctl = new AbortController();
+  var t = setTimeout(function(){ ctl.abort(); }, ms||20000);
+  opts = opts||{};
+  opts.signal = ctl.signal;
+  if(!opts.headers) opts.headers = {};
+  opts.headers["Accept"] = "application/json";
+  return fetch(url,opts).then(function(r){
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    return r.json();
+  }).finally(function(){ clearTimeout(t); });
+}
+
+var NOMINATIM = "https://nominatim.openstreetmap.org/";
+var OVERPASS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+  "https://overpass.monicz.dev/api/interpreter"
+];
+
+/* جيوكود للمنطقة، مع كاش في المتصفح */
+function geocodeArea(q){
+  var key = "pl_geo_" + norm(q);
+  try{
+    var raw = localStorage.getItem(key);
+    if(raw){
+      var c = JSON.parse(raw);
+      if(c && c.ts && (Date.now()-c.ts) < 30*864e5 && c.lat) return Promise.resolve(c);
+    }
+  }catch(e){}
+  var url = NOMINATIM + "search?format=jsonv2&limit=5&countrycodes=eg&accept-language=ar&q=" + encodeURIComponent(q);
+  return fetchJSON(url,{},15000).then(function(list){
+    if(!list || !list.length) return null;
+    var best = list[0];
+    var pref = ["suburb","neighbourhood","city","town","village","administrative","road","county","state"];
+    for(var i=0;i<list.length;i++){
+      if(pref.indexOf(list[i].addresstype) !== -1){ best = list[i]; break; }
+    }
+    var out = {
+      lat: parseFloat(best.lat), lon: parseFloat(best.lon),
+      name: best.name || q,
+      label: best.display_name,
+      bbox: best.boundingbox ? best.boundingbox.map(Number) : null,
+      ts: Date.now()
+    };
+    try{ localStorage.setItem(key, JSON.stringify(out)); }catch(e){}
+    return out;
+  });
+}
+
+/* بوكس حوالي نقطة بنصف قطر كم */
+function bboxAround(lat,lon,km){
+  var dLat = km/111;
+  var dLon = km/(111*Math.max(0.2,Math.cos(lat*Math.PI/180)));
+  return [lat-dLat, lon-dLon, lat+dLat, lon+dLon];
+}
+
+/* كل الصيدليات في بوكس، بمحاولة على أكتر من سيرفر */
+function fetchPharmacies(bbox){
+  var q = '[out:json][timeout:25];nwr["amenity"="pharmacy"](' +
+          bbox.map(function(v){return v.toFixed(5);}).join(",") + ');out center tags;';
+  var body = new URLSearchParams();
+  body.set("data", q);
+
+  var errors = [];
+  function attempt(i){
+    if(i >= OVERPASS.length){
+      var e = new Error("overpass_all_failed");
+      e.details = errors;
+      throw e;
+    }
+    var started = Date.now();
+    return fetchJSON(OVERPASS[i],{method:"POST",body:body},26000).then(function(d){
+      if(!d || !Array.isArray(d.elements)) throw new Error("رد غير مفهوم");
+      return d.elements;
+    }).catch(function(err){
+      errors.push({url:OVERPASS[i], msg:(err && err.message) || "فشل", ms:Date.now()-started});
+      return attempt(i+1);
+    });
+  }
+  return attempt(0);
+}
+
+/* بحث بالاسم في Nominatim داخل بوكس — خطة بديلة */
+function nominatimNameSearch(name, bbox){
+  var viewbox = [bbox[1],bbox[2],bbox[3],bbox[0]].map(function(v){return v.toFixed(5);}).join(",");
+  var url = NOMINATIM + "search?format=jsonv2&limit=20&countrycodes=eg&accept-language=ar" +
+            "&bounded=1&viewbox=" + viewbox + "&q=" + encodeURIComponent(name + " صيدلية");
+  return fetchJSON(url,{},15000).then(function(list){
+    return (list||[]).map(function(x){
+      return {
+        id: "nm"+x.osm_type+x.osm_id,
+        name: x.name || (x.display_name||"").split(",")[0],
+        lat: parseFloat(x.lat), lon: parseFloat(x.lon),
+        tags: {},
+        address: x.display_name || "",
+        src: "nominatim"
+      };
+    });
+  });
+}
+
+/* ===================== عناصر الواجهة ===================== */
+var $ = function(id){ return document.getElementById(id); };
+var elForm=$("f"), elQ=$("q"), elA=$("a"), elR=$("r"),
+    elStatus=$("status"), elRes=$("results"), elMap=$("map"), elGo=$("go"), elGeo=$("geo");
+var map=null, markers=[], refPoint=null, refLabel="", lastSearch=null;
+
+function setStatus(kind,html){
+  elStatus.className = "status on " + kind;
+  elStatus.innerHTML = html;
+}
+function clearStatus(){ elStatus.className="status"; elStatus.innerHTML=""; }
+
+function ensureMap(lat,lon){
+  elMap.classList.add("on");
+  if(!map){
+    map = L.map("map",{zoomControl:true, attributionControl:true}).setView([lat,lon],13);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
+      maxZoom:19,
+      attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+  }
+  return map;
+}
+function drawMarkers(items){
+  if(!map) return;
+  markers.forEach(function(m){ map.removeLayer(m); });
+  markers = [];
+  var pts=[];
+  items.forEach(function(it){
+    var mk = L.marker([it.lat,it.lon]).addTo(map);
+    mk.bindPopup("<b>"+escapeHtml(it.name)+"</b>"+(it.address?"<br><small>"+escapeHtml(it.address)+"</small>":""));
+    markers.push(mk); pts.push([it.lat,it.lon]);
+  });
+  if(pts.length===1){ map.setView(pts[0],16); }
+  else if(pts.length>1){ map.fitBounds(pts,{padding:[24,24],maxZoom:16}); }
+}
+function escapeHtml(s){
+  return (s||"").replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function gmaps(lat,lon){ return "https://www.google.com/maps/search/?api=1&query="+lat.toFixed(6)+","+lon.toFixed(6); }
+
+function renderResults(items, meta){
+  elRes.innerHTML = "";
+  if(!items.length){
+    elRes.innerHTML =
+      '<div class="card"><b>مفيش نتيجة مطابقة.</b><br>' +
+      '<span style="font-size:14px;color:var(--muted)">جرّب تقصّر اسم الصيدلية (مثلاً «العزبي» بدل «صيدلية العزبي فرع مكرم عبيد»)، أو توسّع نطاق البحث، أو اكتب اسم أقرب شارع في خانة المنطقة. وفاكر إن OpenStreetMap مش فيه كل صيدليات مصر.</span></div>';
+    return;
+  }
+  items.forEach(function(it,idx){
+    var d = document.createElement("div");
+    d.className = "res";
+    var dist = (refPoint ? '<span class="tag dist">≈ '+fmtKm(haversine(refPoint,it))+' '+refLabel+'</span>' : "");
+    var tags = "";
+    if(it.tags){
+      if(it.tags.opening_hours) tags += '<span class="tag">'+escapeHtml(it.tags.opening_hours)+'</span>';
+      if(it.tags.phone || it.tags["contact:phone"]) tags += '<span class="tag">☎ '+escapeHtml(it.tags.phone||it.tags["contact:phone"])+'</span>';
+      if(it.tags.operator) tags += '<span class="tag">'+escapeHtml(it.tags.operator)+'</span>';
+    }
+    d.innerHTML =
+      '<h3>'+escapeHtml(it.name)+'</h3>' +
+      '<p class="addr">'+escapeHtml(it.address || "العنوان مش مسجل في OpenStreetMap")+'</p>' +
+      '<div class="meta">'+dist+tags+'</div>' +
+      '<div class="actions">' +
+        '<a class="primary" href="'+gmaps(it.lat,it.lon)+'" target="_blank" rel="noopener">افتح في جوجل ماب</a>' +
+        '<a href="#" data-i="'+idx+'">على الخريطة</a>' +
+      '</div>';
+    d.querySelector("a[data-i]").addEventListener("click",function(ev){
+      ev.preventDefault();
+      if(map){ map.setView([it.lat,it.lon],17); markers[idx] && markers[idx].openPopup();
+        elMap.scrollIntoView({behavior:"smooth",block:"center"}); }
+    });
+    elRes.appendChild(d);
+  });
+  if(meta && meta.extra){
+    var p=document.createElement("div");
+    p.className="note";
+    p.innerHTML = "<span>ℹ️</span><div>"+meta.extra+"</div>";
+    elRes.appendChild(p);
+  }
+}
+
+function buildAddress(t){
+  if(!t) return "";
+  var parts=[];
+  if(t["addr:housenumber"]) parts.push(t["addr:housenumber"]);
+  if(t["addr:street"]) parts.push(t["addr:street"]);
+  var area = t["addr:suburb"]||t["addr:neighbourhood"]||t["addr:city"]||t["addr:town"]||t["addr:village"];
+  if(area) parts.push(area);
+  if(t["addr:city"] && parts.indexOf(t["addr:city"])===-1) parts.push(t["addr:city"]);
+  if(!parts.length && t["addr:full"]) parts.push(t["addr:full"]);
+  return parts.join("، ");
+}
+
+/* ===================== البحث ===================== */
+var busy=false;
+function search(name, area, radiusKm){
+  if(busy) return;
+  busy=true; elGo.disabled=true;
+  var t0=Date.now();
+  var tick=setInterval(function(){
+    var s=Math.round((Date.now()-t0)/1000);
+    var w=elStatus.querySelector(".secs");
+    if(w) w.textContent = " (" + s + " ثانية)";
+  },1000);
+
+  lastSearch = {name:name, area:area, radiusKm:radiusKm};
+  clearStatus(); elRes.innerHTML=""; 
+  setStatus("work",'<span class="spin"></span>بندوّر على «'+escapeHtml(area)+'» على الخريطة… <span class="secs"></span>');
+
+  geocodeArea(area).then(function(place){
+    if(!place){
+      throw {friendly:true, msg:'مش لاقيين المنطقة دي على الخريطة: «'+escapeHtml(area)+'». جرّب تكتبها بشكل تاني (مثلاً «مدينة نصر، القاهرة») أو اكتب اسم شارع.'};
+    }
+    refPoint = {lat:place.lat, lon:place.lon};
+    refLabel = "من وسط " + (place.name||area);
+    var bbox = bboxAround(place.lat, place.lon, radiusKm);
+
+    setStatus("work",'<span class="spin"></span>لاقينا <b>'+escapeHtml(place.name||area)+'</b>، بنجيب الصيدليات من OpenStreetMap… <span class="secs"></span>');
+
+    var qTokens = tokens(name);
+    return fetchPharmacies(bbox).then(function(elements){
+      var all = elements.map(function(el){
+        var t = el.tags||{};
+        var lat = el.lat!==undefined?el.lat:(el.center&&el.center.lat);
+        var lon = el.lon!==undefined?el.lon:(el.center&&el.center.lon);
+        if(lat===undefined||lon===undefined) return null;
+        return {
+          id: el.type+el.id,
+          name: t.name || t["name:ar"] || t["name:en"] || "(بدون اسم)",
+          lat:lat, lon:lon, tags:t,
+          address: buildAddress(t) || (t["name:en"]?t["name:en"]:""),
+          score: score(t.name||t["name:ar"]||t["name:en"]||"", qTokens)
+        };
+      }).filter(Boolean);
+
+      var total = all.length;
+      var matched = all.filter(function(x){ return x.score >= 0.5; });
+      matched.sort(function(a,b){ return b.score-a.score || haversine(refPoint,a)-haversine(refPoint,b); });
+      var top = matched.slice(0,20);
+
+      return {top:top, total:total, source:"overpass", place:place, bbox:bbox, radius:radiusKm};
+    });
+  }).then(function(r){
+    clearInterval(tick);
+    var secs = Math.round((Date.now()-t0)/1000);
+
+    if(r.top.length){
+      ensureMap(refPoint.lat, refPoint.lon);
+      drawMarkers(r.top);
+      var extra = "لقينا <b>"+r.top.length+"</b> صيدلية مطابقة للاسم من إجمالي <b>"+r.total+"</b> صيدلية مسجلة في OpenStreetMap داخل نطاق "+r.radius+" كم حوالين "+escapeHtml(r.place.name||"")+
+        ". المسافة تقديرية من وسط المنطقة، واللوكيشن من إحداثيات OpenStreetMap.";
+      renderResults(r.top,{extra:extra});
+      setStatus("ok","تم في "+secs+" ثانية. النتائج تحت 👇");
+      elMap.scrollIntoView({behavior:"smooth",block:"start"});
+    }else{
+      // مفيش تطابق بالاسم → نجرب بحث Nominatim بالاسم كخطة بديلة
+      setStatus("work",'<span class="spin"></span>مفيش تطابق واضح في نطاق '+r.radius+' كم ('+r.total+' صيدلية مسجلة)، بنجرب بحث تاني بالاسم… <span class="secs"></span>');
+      return nominatimNameSearch(name, r.bbox).then(function(nm){
+        clearStatus();
+        var normName = norm(name);
+        nm = nm.filter(function(x){
+          var s = score(x.name, tokens(name));
+          x.score = s;
+          return s >= 0.5 || norm(x.name).indexOf(normName)!==-1;
+        });
+        nm.sort(function(a,b){ return haversine(refPoint,a)-haversine(refPoint,b); });
+        if(nm.length){
+          ensureMap(refPoint.lat,refPoint.lon);
+          drawMarkers(nm);
+          renderResults(nm,{extra:"النتايج دي جاية من بحث الأسماء في Nominatim جوّه نفس النطاق، مش من سحب كامل لكل الصيدليات."});
+          setStatus("ok","لقينا "+nm.length+" نتيجة بحث بالاسم في "+Math.round((Date.now()-t0)/1000)+" ثانية.");
+        }else{
+          ensureMap(refPoint.lat,refPoint.lon);
+          drawMarkers([]);
+          renderResults([],{});
+          setStatus("warn","مفيش صيدلية اسمها قريب من «"+escapeHtml(name)+"» في نطاق "+r.radius+" كم حوالين "+escapeHtml(r.place.name||area)+".<small>اتأكدنا في "+r.total+" صيدلية مسجلة في النطاق + بحث أسماء مباشر. جرّب تقصّر الاسم أو توسّع النطاق. وافتكر: OpenStreetMap مش فيه كل صيدليات مصر، فالصيدلية دي ممكن تكون ببساطة مش متسجلة.</small>");
+        }
+      });
+    }
+  }).catch(function(err){
+    clearInterval(tick);
+    var secs = Math.round((Date.now()-t0)/1000);
+    if(err && err.friendly){
+      setStatus("err", err.msg);
+    }else if(err && err.message==="overpass_all_failed"){
+      // الخطة البديلة: Nominatim بالاسم
+      setStatus("work",'<span class="spin"></span>سيرفرات بيانات الخريطة (Overpass) مش رادة، بنجرب بحث الأسماء على Nominatim…');
+      return nominatimNameSearch(name, lastSearch? bboxAround(refPoint.lat,refPoint.lon,lastSearch.radiusKm) : null)
+        .then(function(nm){
+          nm = nm.filter(function(x){ return score(x.name, tokens(name)) >= 0.5; });
+          if(nm.length){
+            ensureMap(refPoint.lat,refPoint.lon); drawMarkers(nm);
+            renderResults(nm,{extra:"سيرفرات Overpass مش رادة دلوقت، فالنتايج دي من بحث الأسماء في Nominatim — يعني ممكن تكون أقل من اللي موجود فعلًا على الخريطة."});
+            setStatus("warn","Overpass مش راد ("+secs+" ثانية محاولة على "+OVERPASS.length+" سيرفرات). عرضنا نتايج بحث الأسماء من Nominatim، وممكن تكون ناقصة.<small>جرّب تاني بعد شوية، أو زوّد النطاق.</small>");
+          }else{
+            setStatus("err","سيرفرات بيانات الخريطة (Overpass) مش رادة دلوقت، وبحث الأسماء في Nominatim ملقاش نتيجة. المشكلة في الخدمة المجانية مش في كتابتك.<small>جرّب تاني بعد دقيقة، أو وسّع النطاق.</small>");
+          }
+        }).catch(function(){
+          setStatus("err","سيرفرات بيانات الخريطة مش رادة دلوقت ("+secs+" ثانية محاولة). جرّب تاني بعد دقيقة.");
+        });
+    }else{
+      var why = (err && err.name==="AbortError") ? "الطلب خد وقت أطول من المسموح" : ((err && err.message)||"خطأ غير معروف");
+      setStatus("err","حصلت مشكلة في الاتصال بالخدمة: "+escapeHtml(why)+".<small>لو النت عندك تمام، الخدمة المجانية ممكن تكون مزنوقة — جرّب تاني بعد شوية.</small>");
+    }
+  }).then(function(){
+    clearInterval(tick); busy=false; elGo.disabled=false;
+  });
+}
+
+/* موقع المستخدم كمرجع اختياري */
+elGeo.addEventListener("click",function(){
+  if(!navigator.geolocation){ setStatus("warn","المتصفح ده مش بيدعم تحديد الموقع."); return; }
+  setStatus("work",'<span class="spin"></span>بنجيب موقعك…');
+  navigator.geolocation.getCurrentPosition(function(pos){
+    refPoint = {lat:pos.coords.latitude, lon:pos.coords.longitude};
+    refLabel = "من موقعك";
+    clearStatus();
+    if(lastSearch){ search(lastSearch.name, lastSearch.area, lastSearch.radiusKm); }
+    else { setStatus("ok","ثبتنا موقعك كمرجع. اكتب اسم الصيدلية والمنطقة واضغط دوّر."); }
+  },function(){
+    setStatus("warn","مقدرناش ناخد موقعك (يمكن رفضت الإذن). المسافة هتتحسب من وسط المنطقة بدل كده.");
+  },{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+});
+
+elForm.addEventListener("submit",function(ev){
+  ev.preventDefault();
+  var name = elQ.value.trim(), area = elA.value.trim();
+  if(!name || !area){
+    setStatus("err","اكتب اسم الصيدلية والمنطقة الأول.");
+    return;
+  }
+  search(name, area, parseFloat(elR.value)||5);
+});
+
+/* اختبارات داخلية سريعة (بتشتغل بس لو ?selftest في اللينك) */
+if(location.search.indexOf("selftest")!==-1){
+  var cases = [
+    ["صيدلية العزبي","العزبي",true],
+    ["صيدلية العزبي","صيدلية العزبى",true],
+    ["El Ezaby Pharmacy","العزبي",false],
+    ["صيدلية 19011","19011",true],
+    ["صيدلية سيف","سيف",true],
+    ["صيدلية النور","العزبي",false]
+  ];
+  var out = cases.map(function(c){
+    return c[0]+" / "+c[1]+" = "+score(c[0],tokens(c[1])).toFixed(2)+" ("+(c[2]?"متوقع تطابق":"متوقع لا")+")";
+  });
+  document.title = "selftest";
+  elRes.innerHTML = "<pre style='white-space:pre-wrap;font-size:12px'>"+out.join("\n")+"</pre>";
+}
+})();
+</script>
+</body>
+</html>
