@@ -214,39 +214,8 @@ var NOMINATIM = "https://nominatim.openstreetmap.org/";
 var OVERPASS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-  "https://overpass.monicz.dev/api/interpreter"
+  "https://overpass.private.coffee/api/interpreter"
 ];
-
-/* جيوكود للمنطقة، مع كاش في المتصفح */
-function geocodeArea(q){
-  var key = "pl_geo_" + norm(q);
-  try{
-    var raw = localStorage.getItem(key);
-    if(raw){
-      var c = JSON.parse(raw);
-      if(c && c.ts && (Date.now()-c.ts) < 30*864e5 && c.lat) return Promise.resolve(c);
-    }
-  }catch(e){}
-  var url = NOMINATIM + "search?format=jsonv2&limit=5&countrycodes=eg&accept-language=ar&q=" + encodeURIComponent(q);
-  return fetchJSON(url,{},15000).then(function(list){
-    if(!list || !list.length) return null;
-    var best = list[0];
-    var pref = ["suburb","neighbourhood","city","town","village","administrative","road","county","state"];
-    for(var i=0;i<list.length;i++){
-      if(pref.indexOf(list[i].addresstype) !== -1){ best = list[i]; break; }
-    }
-    var out = {
-      lat: parseFloat(best.lat), lon: parseFloat(best.lon),
-      name: best.name || q,
-      label: best.display_name,
-      bbox: best.boundingbox ? best.boundingbox.map(Number) : null,
-      ts: Date.now()
-    };
-    try{ localStorage.setItem(key, JSON.stringify(out)); }catch(e){}
-    return out;
-  });
-}
 
 /* بوكس حوالي نقطة بنصف قطر كم */
 function bboxAround(lat,lon,km){
@@ -257,46 +226,66 @@ function bboxAround(lat,lon,km){
 
 /* كل الصيدليات في بوكس، بمحاولة على أكتر من سيرفر */
 function fetchPharmacies(bbox){
-  var q = '[out:json][timeout:25];nwr["amenity"="pharmacy"](' +
-          bbox.map(function(v){return v.toFixed(5);}).join(",") + ');out center tags;';
+  var q = '[out:json][timeout:20];nwr["amenity"="pharmacy"](' +
+          bbox.map(function(v){return v.toFixed(5);}).join(",") + ');out body center;';
   var body = new URLSearchParams();
   body.set("data", q);
-
   var errors = [];
-  function attempt(i){
-    if(i >= OVERPASS.length){
-      var e = new Error("overpass_all_failed");
-      e.details = errors;
-      throw e;
-    }
-    var started = Date.now();
-    return fetchJSON(OVERPASS[i],{method:"POST",body:body},26000).then(function(d){
+
+  function one(url){
+    var t0 = Date.now();
+    return fetchJSON(url,{method:"POST",body:body},15000).then(function(d){
       if(!d || !Array.isArray(d.elements)) throw new Error("رد غير مفهوم");
       return d.elements;
     }).catch(function(err){
-      errors.push({url:OVERPASS[i], msg:(err && err.message) || "فشل", ms:Date.now()-started});
-      return attempt(i+1);
+      errors.push({url:url, msg:(err && err.message) || "فشل", ms:Date.now()-t0});
+      throw err;
     });
   }
-  return attempt(0);
+  function pass(list){
+    var p = Promise.reject(new Error("start"));
+    list.forEach(function(u){ p = p.catch(function(){ return one(u); }); });
+    return p;
+  }
+  return pass(OVERPASS).catch(function(){
+    // غالبًا السيرفرات "على السعة" — نستنى لحظة ونجرب أول اتنين تاني
+    return new Promise(function(r){ setTimeout(r,1800); }).then(function(){
+      return pass(OVERPASS.slice(0,2));
+    });
+  }).catch(function(){
+    var e = new Error("overpass_all_failed");
+    e.details = errors;
+    throw e;
+  });
 }
 
 /* بحث بالاسم في Nominatim داخل بوكس — خطة بديلة */
 function nominatimNameSearch(name, bbox){
   var viewbox = [bbox[1],bbox[2],bbox[3],bbox[0]].map(function(v){return v.toFixed(5);}).join(",");
-  var url = NOMINATIM + "search?format=jsonv2&limit=20&countrycodes=eg&accept-language=ar" +
-            "&bounded=1&viewbox=" + viewbox + "&q=" + encodeURIComponent(name + " صيدلية");
-  return fetchJSON(url,{},15000).then(function(list){
-    return (list||[]).map(function(x){
-      return {
-        id: "nm"+x.osm_type+x.osm_id,
+  function ask(qstr){
+    var url = NOMINATIM + "search?format=jsonv2&limit=20&countrycodes=eg&accept-language=ar" +
+              "&bounded=1&viewbox=" + viewbox + "&q=" + encodeURIComponent(qstr);
+    return fetchJSON(url,{},15000).then(function(l){ return l||[]; }).catch(function(){ return []; });
+  }
+  return ask(name).then(function(a){
+    if(a.length >= 3) return a;
+    return new Promise(function(r){ setTimeout(r,1100); }).then(function(){
+      return ask(name + " صيدلية").then(function(b){ return a.concat(b); });
+    });
+  }).then(function(list){
+    var seen = {}, out = [];
+    list.forEach(function(x){
+      var id = "nm" + x.osm_type + x.osm_id;
+      if(seen[id]) return;
+      seen[id] = 1;
+      out.push({
+        id: id,
         name: x.name || (x.display_name||"").split(",")[0],
         lat: parseFloat(x.lat), lon: parseFloat(x.lon),
-        tags: {},
-        address: x.display_name || "",
-        src: "nominatim"
-      };
+        tags: {}, address: x.display_name || "", src: "nominatim"
+      });
     });
+    return out;
   });
 }
 
@@ -304,7 +293,8 @@ function nominatimNameSearch(name, bbox){
 var $ = function(id){ return document.getElementById(id); };
 var elForm=$("f"), elQ=$("q"), elA=$("a"), elR=$("r"),
     elStatus=$("status"), elRes=$("results"), elMap=$("map"), elGo=$("go"), elGeo=$("geo");
-var map=null, markers=[], refPoint=null, refLabel="", lastSearch=null;
+var map=null, markers=[], refPoint=null, refLabel="", lastSearch=null,
+    gpsPoint=null, areaCenter=null;
 
 function setStatus(kind,html){
   elStatus.className = "status on " + kind;
@@ -416,8 +406,9 @@ function search(name, area, radiusKm){
     if(!place){
       throw {friendly:true, msg:'مش لاقيين المنطقة دي على الخريطة: «'+escapeHtml(area)+'». جرّب تكتبها بشكل تاني (مثلاً «مدينة نصر، القاهرة») أو اكتب اسم شارع.'};
     }
-    refPoint = {lat:place.lat, lon:place.lon};
-    refLabel = "من وسط " + (place.name||area);
+    areaCenter = {lat:place.lat, lon:place.lon};
+    refPoint = gpsPoint || areaCenter;
+    refLabel = gpsPoint ? "من موقعك" : ("من وسط " + (place.name||area));
     var bbox = bboxAround(place.lat, place.lon, radiusKm);
 
     setStatus("work",'<span class="spin"></span>لاقينا <b>'+escapeHtml(place.name||area)+'</b>، بنجيب الصيدليات من OpenStreetMap… <span class="secs"></span>');
@@ -490,7 +481,7 @@ function search(name, area, radiusKm){
     }else if(err && err.message==="overpass_all_failed"){
       // الخطة البديلة: Nominatim بالاسم
       setStatus("work",'<span class="spin"></span>سيرفرات بيانات الخريطة (Overpass) مش رادة، بنجرب بحث الأسماء على Nominatim…');
-      return nominatimNameSearch(name, lastSearch? bboxAround(refPoint.lat,refPoint.lon,lastSearch.radiusKm) : null)
+      return nominatimNameSearch(name, bboxAround((areaCenter||refPoint).lat,(areaCenter||refPoint).lon,lastSearch?lastSearch.radiusKm:5))
         .then(function(nm){
           nm = nm.filter(function(x){ return score(x.name, tokens(name)) >= 0.5; });
           if(nm.length){
@@ -517,8 +508,8 @@ elGeo.addEventListener("click",function(){
   if(!navigator.geolocation){ setStatus("warn","المتصفح ده مش بيدعم تحديد الموقع."); return; }
   setStatus("work",'<span class="spin"></span>بنجيب موقعك…');
   navigator.geolocation.getCurrentPosition(function(pos){
-    refPoint = {lat:pos.coords.latitude, lon:pos.coords.longitude};
-    refLabel = "من موقعك";
+    gpsPoint = {lat:pos.coords.latitude, lon:pos.coords.longitude};
+    refPoint = gpsPoint; refLabel = "من موقعك";
     clearStatus();
     if(lastSearch){ search(lastSearch.name, lastSearch.area, lastSearch.radiusKm); }
     else { setStatus("ok","ثبتنا موقعك كمرجع. اكتب اسم الصيدلية والمنطقة واضغط دوّر."); }
