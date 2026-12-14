@@ -64,6 +64,8 @@ button[disabled]{opacity:.6;cursor:default}
 .ocr-text{width:100%;min-height:96px;font-family:inherit;font-size:14.5px;padding:10px;border:1px solid var(--line);border-radius:11px;background:#fbfcfb;color:var(--ink);resize:vertical}
 .ocr-actions{display:flex;gap:8px;margin-top:8px}
 .ocr-actions button{flex:1}
+.dataline{font-size:12.5px;color:var(--muted);margin:12px 2px 0}
+.dataline b{color:#2f3f38}
 .gmaps-cta{
   display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;
   background:#fff;border:2px solid #1a73e8;color:#1a4fa0;font-weight:700;font-size:15.5px;
@@ -114,7 +116,7 @@ footer a{color:var(--brand-d)}
 <main>
   <div class="note">
     <span>ℹ️</span>
-    <div><b>التغطية من OpenStreetMap، مش كل صيدليات مصر.</b> الصيدلية اللي مش متسجلة هناك مش هتتلاقى، وممكن العنوان يكون ناقص أو قديم.</div>
+    <div><b>التغطية من OpenStreetMap، مش كل صيدليات مصر.</b> البحث بيشتغل على ملف صيدليات محفوظ جوه التطبيق (من غير نت)، والصيدلية اللي مش متسجلة على الخريطة المفتوحة مش هتتلاقى، وممكن العنوان يكون ناقص أو قديم.</div>
   </div>
 
   <form id="f" autocomplete="off">
@@ -160,9 +162,13 @@ footer a{color:var(--brand-d)}
   <a id="gmapsBtn" class="gmaps-cta" href="https://www.google.com/maps/" target="_blank" rel="noopener">🔎 ابحث في جوجل ماب</a>
   <p class="gmaps-note">نتايج التطبيق من الخريطة المفتوحة (ناقصة)، وجوجل ماب بيعرض كل الصيدليات المسجلة عنده.</p>
 
+  <div id="dataLine" class="dataline">بنحمّل بيانات الصيدليات…</div>
+
   <div id="status" class="status" role="status" aria-live="polite"></div>
   <div id="map"></div>
   <div id="results" class="results"></div>
+
+  <button id="onlineBtn" class="btn-ghost" type="button" style="width:100%;margin-top:10px;display:none">🔎 كمّل على الإنترنت (OpenStreetMap)</button>
 
   <details>
     <summary>ليه ممكن صيدليتي متتلقاش؟</summary>
@@ -408,7 +414,7 @@ function escapeHtml(s){
 function gmaps(lat,lon){ return "https://www.google.com/maps/search/?api=1&query="+lat.toFixed(6)+","+lon.toFixed(6); }
 
 function renderResults(items, meta){
-  elRes.innerHTML = "";
+  if(!(meta && meta.append)) elRes.innerHTML = "";
   if(!items.length){
     elRes.innerHTML =
       '<div class="card"><b>مفيش نتيجة مطابقة.</b><br>' +
@@ -591,6 +597,79 @@ elGeo.addEventListener("click",function(){
     setStatus("warn","مقدرناش ناخد موقعك (يمكن رفضت الإذن). المسافة هتتحسب من وسط المنطقة بدل كده.");
   },{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 });
+
+/* ===================== البيانات المحلية ===================== */
+var DATA = null, DATA_STATE = "loading";
+
+function fmtDate(iso){
+  try{
+    var d = new Date(iso + "T00:00:00Z");
+    return d.toLocaleDateString("ar-EG",{day:"numeric",month:"long",year:"numeric"});
+  }catch(e){ return iso; }
+}
+function dataLine(){
+  var el = $("dataLine");
+  if(DATA_STATE === "ok" && DATA){
+    el.innerHTML = "البيانات المحلية: <b>" + DATA.n + "</b> صيدلية بالاسم — آخر تحديث " + fmtDate(DATA.date) + " (من OpenStreetMap)";
+  }else if(DATA_STATE === "fail"){
+    el.innerHTML = "البيانات المحلية مش متاحة دلوقتي (يمكن النت وحش). البحث بيشتغل على الإنترنت بس.";
+  }else{
+    el.textContent = "بنحمّل بيانات الصيدليات…";
+  }
+}
+
+function loadData(){
+  return fetch("pharmacies.json",{cache:"force-cache"})
+    .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(function(d){
+      if(!d || !d.d || !d.d.length) throw new Error("ملف فاضي");
+      DATA = d; DATA_STATE = "ok"; dataLine();
+    })
+    .catch(function(){ DATA_STATE = "fail"; dataLine(); });
+}
+
+function recordObj(r){
+  return {
+    id: "loc_" + r[3] + "_" + r[4] + "_" + r[0],
+    name: r[0], alt: r[5] || "",
+    lat: r[3], lon: r[4], tags: {},
+    address: [r[1], r[2]].filter(Boolean).join("، "),
+    areaKey: norm((r[1]||"") + " " + (r[2]||"") + " " + (r[6]||"")),
+    src: "local"
+  };
+}
+
+/* بحث محلي ١٠٠٪ — من غير أي طلب شبكة */
+function searchLocal(name, area){
+  var qTokens = tokens(name), areaNorm = norm(area), areaToks = tokens(area);
+  var hits = [];
+  for(var i=0;i<DATA.d.length;i++){
+    var r = DATA.d[i];
+    var sc = score(r[0] + " " + (r[5]||""), qTokens);
+    if(sc < 0.5) continue;
+    var rk = norm((r[1]||"") + " " + (r[2]||"") + " " + (r[6]||""));
+    var areaHit = 0;
+    if(areaNorm){
+      if(rk.indexOf(areaNorm) !== -1) areaHit = 2;
+      else {
+        for(var k=0;k<areaToks.length;k++){
+          if(areaToks[k].length >= 3 && rk.indexOf(areaToks[k]) !== -1){ areaHit = 1; break; }
+        }
+      }
+    }
+    hits.push({r:r, sc:sc, areaHit:areaHit});
+  }
+  if(areaNorm && hits.some(function(h){ return h.areaHit>0; })){
+    hits = hits.filter(function(h){ return h.areaHit>0; });
+  }
+  var objs = hits.map(function(h){ var o = recordObj(h.r); o.score = h.sc; return o; });
+  if(refPoint){
+    objs.sort(function(a,b){ return haversine(refPoint,a) - haversine(refPoint,b) || b.score-a.score; });
+  }else{
+    objs.sort(function(a,b){ return a.name.localeCompare(b.name,"ar") || b.score-a.score; });
+  }
+  return objs.slice(0,40);
+}
 
 /* ===================== قراءة الفاتورة (OCR) ===================== */
 var elShotBtn=$("shotBtn"), elShot=$("shot"), elOcr=$("ocr"),
@@ -775,6 +854,7 @@ function updateGmaps(){
 elQ.addEventListener("input", updateGmaps);
 elA.addEventListener("input", updateGmaps);
 updateGmaps();
+loadData();
 
 elForm.addEventListener("submit",function(ev){
   ev.preventDefault();
@@ -784,7 +864,37 @@ elForm.addEventListener("submit",function(ev){
     return;
   }
   updateGmaps();
-  search(name, area, parseFloat(elR.value)||5);
+  var radius = parseFloat(elR.value)||5;
+  if(DATA_STATE === "ok" && DATA){
+    runLocal(name, area);
+  }else{
+    search(name, area, radius);
+  }
+});
+
+function runLocal(name, area){
+  var t0 = Date.now();
+  var items = searchLocal(name, area);
+  var secs = Math.max(1, Math.round((Date.now()-t0)/1000));
+  lastSearch = {name:name, area:area, radiusKm:parseFloat(elR.value)||5};
+  $("onlineBtn").style.display = "block";
+  if(!items.length){
+    setStatus("warn","مفيش صيدلية بالاسم ده في البيانات المحلية ("+DATA.n+" صيدلية).<small>جرّب تقصّر الاسم، أو دوّر على الإنترنت — فيه صيدليات متسجلة على OpenStreetMap بعد آخر تحديث للبيانات.</small>");
+    elRes.innerHTML = "";
+    return;
+  }
+  if(!map){ ensureMap(items[0].lat, items[0].lon); }
+  drawMarkers(items.slice(0,20));
+  renderResults(items, {extra:
+    "النتايج دي من ملف البيانات المحلي ("+DATA.n+" صيدلية، تحديث "+fmtDate(DATA.date)+") — بتشتغل من غير إنترنت. " +
+    (refPoint ? "مرتّبة بالمسافة من " + refLabel + "." : "مرتّبة أبجديًا (اضغط «استخدم موقعي» لو عايز ترتيب بالمسافة).")});
+  setStatus("ok","لقينا "+items.length+" نتيجة من البيانات المحلية في "+secs+" ثانية، من غير أي طلب شبكة.");
+}
+
+$("onlineBtn").addEventListener("click", function(){
+  if(!lastSearch) return;
+  this.style.display = "none";
+  search(lastSearch.name, lastSearch.area, lastSearch.radiusKm);
 });
 
 /* اختبارات داخلية سريعة (بتشتغل بس لو ?selftest في اللينك) */
