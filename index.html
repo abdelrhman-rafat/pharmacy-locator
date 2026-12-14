@@ -217,6 +217,46 @@ var OVERPASS = [
   "https://overpass.private.coffee/api/interpreter"
 ];
 
+/* جيوكود للمنطقة، مع كاش في المتصفح */
+function geocodeArea(q){
+  var key = "pl_geo_" + norm(q);
+  try{
+    var raw = localStorage.getItem(key);
+    if(raw){
+      var c = JSON.parse(raw);
+      if(c && c.ts && (Date.now()-c.ts) < 30*864e5 && c.lat) return Promise.resolve(c);
+    }
+  }catch(e){}
+
+  function ask(query){
+    var url = NOMINATIM + "search?format=jsonv2&limit=5&countrycodes=eg&accept-language=ar&q=" + encodeURIComponent(query);
+    return fetchJSON(url,{},12000);
+  }
+
+  return ask(q).then(function(list){
+    if(list && list.length) return list;
+    var short = q.split(/[\u060C,]/)[0].trim();
+    if(short && short !== q) return ask(short);
+    return [];
+  }).then(function(list){
+    if(!list || !list.length) return null;
+    var best = list[0];
+    var pref = ["suburb","neighbourhood","city","town","village","administrative","road","county","state"];
+    for(var i=0;i<list.length;i++){
+      if(pref.indexOf(list[i].addresstype) !== -1){ best = list[i]; break; }
+    }
+    var out = {
+      lat: parseFloat(best.lat), lon: parseFloat(best.lon),
+      name: best.name || q,
+      label: best.display_name,
+      bbox: best.boundingbox ? best.boundingbox.map(Number) : null,
+      ts: Date.now()
+    };
+    try{ localStorage.setItem(key, JSON.stringify(out)); }catch(e){}
+    return out;
+  });
+}
+
 /* بوكس حوالي نقطة بنصف قطر كم */
 function bboxAround(lat,lon,km){
   var dLat = km/111;
