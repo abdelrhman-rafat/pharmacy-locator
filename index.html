@@ -57,6 +57,13 @@ button[disabled]{opacity:.6;cursor:default}
   background:#eef3f0;color:var(--brand-d);border:1px solid var(--line);
   font-weight:600;font-size:14px;padding:11px 14px
 }
+.gmaps-cta{
+  display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;
+  background:#fff;border:2px solid #1a73e8;color:#1a4fa0;font-weight:700;font-size:15.5px;
+  border-radius:12px;padding:13px 12px;text-decoration:none
+}
+.gmaps-cta:active{background:#eef3fd}
+.gmaps-note{margin:7px 2px 0;font-size:12.5px;color:var(--muted);line-height:1.55}
 .status{margin-top:12px;font-size:14px;border-radius:12px;padding:11px 12px;display:none}
 .status.on{display:block}
 .status.work{background:var(--info-bg);border:1px solid var(--info-line);color:#173e6b}
@@ -127,6 +134,9 @@ footer a{color:var(--brand-d)}
     </div>
     <button id="geo" class="btn-ghost" type="button">📍 استخدم موقعي الحالي كمرجع للمسافة</button>
   </form>
+
+  <a id="gmapsBtn" class="gmaps-cta" href="https://www.google.com/maps/" target="_blank" rel="noopener">🔎 ابحث في جوجل ماب</a>
+  <p class="gmaps-note">نتايج التطبيق من الخريطة المفتوحة (ناقصة)، وجوجل ماب بيعرض كل الصيدليات المسجلة عنده.</p>
 
   <div id="status" class="status" role="status" aria-live="polite"></div>
   <div id="map"></div>
@@ -560,6 +570,18 @@ elGeo.addEventListener("click",function(){
   },{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 });
 
+var elGmaps = $("gmapsBtn");
+function updateGmaps(){
+  var name = (elQ.value||"").trim(), area = (elA.value||"").trim();
+  var q = (name + " " + area).trim();
+  elGmaps.href = q
+    ? ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q))
+    : "https://www.google.com/maps/";
+}
+elQ.addEventListener("input", updateGmaps);
+elA.addEventListener("input", updateGmaps);
+updateGmaps();
+
 elForm.addEventListener("submit",function(ev){
   ev.preventDefault();
   var name = elQ.value.trim(), area = elA.value.trim();
@@ -567,6 +589,7 @@ elForm.addEventListener("submit",function(ev){
     setStatus("err","اكتب اسم الصيدلية والمنطقة الأول.");
     return;
   }
+  updateGmaps();
   search(name, area, parseFloat(elR.value)||5);
 });
 
