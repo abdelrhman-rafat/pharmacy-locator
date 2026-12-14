@@ -101,8 +101,8 @@ function build(){
   var name=(elQ.value||"").trim(), area=cleanArea(elA.value);
   var q=(name+" "+area).trim();
   elGo.href = q
-    ? "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q)
-    : "https://www.google.com/maps/";
+    ? "https://www.google.com/maps?q="+encodeURIComponent(q)
+    : "https://www.google.com/maps";
   return q;
 }
 build();
